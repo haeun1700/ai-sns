@@ -1,73 +1,58 @@
-package ai_board.service;
+//수정package ai_board.controller;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.*;
-import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
+import ai_board.domain.emotion.EmotionEntity;
+import ai_board.domain.post.PostEntity;
+import ai_board.repository.EmotionRepository;
+import ai_board.service.EmotionService;
+import ai_board.service.PostService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 import java.util.Map;
-import java.util.Random;
 
-@Service
-public class EmotionService {
-    @Value("${huggingface.api-key}")
-    private String huggingfaceApiKey;
+@RestController
+@RequestMapping("/api/v1/emotions")
+@RequiredArgsConstructor
+public class EmotionController {
 
-    @Value("${huggingface.model-url}")
-    private String huggingfaceModelUrl;
+    private final EmotionService emotionService;
+    private final PostService postService;
+    private final EmotionRepository emotionRepository;
 
-    private final Map<String, List<String>> emotionToSongs = Map.of(
-            "joy", List.of("Happy - Pharrell Williams", "Walking on Sunshine - Katrina and the Waves"),
-            "sadness", List.of("Someone Like You - Adele", "Fix You - Coldplay"),
-            "anger", List.of("Stronger - Kanye West", "Breaking the Habit - Linkin Park"),
-            "love", List.of("아이유 - 밤편지", "성시경 - 너의 모든 순간"),
-            "fear", List.of("태연 - I", "박효신 - 야생화"),
-            "surprise", List.of("레드벨벳 - 빨간 맛", "IVE - After LIKE"),
-            "pride", List.of("방탄소년단 - ON", "지코 - 아무노래")
-    );
+    @PostMapping("/analyze/{postId}")
+    public ResponseEntity<Map<String, String>> analyzeEmotion(@PathVariable Long postId) {
+        // 1. 게시글 가져오기
+        PostEntity post = postService.getPostEntity(postId);
 
-    public String analyzeEmotion(String content) {
-        RestTemplate restTemplate = new RestTemplate();
+        // 2. 감정 분석
+        String emotion = emotionService.analyzeEmotion(post.getContent());
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON); // 보내는 데이터 타입
-        headers.setAccept(List.of(MediaType.APPLICATION_JSON)); // 받는 데이터 기대 타입
-        headers.setBearerAuth(huggingfaceApiKey); // 인증
+        // 3. 추천 노래
+        String song = emotionService.recommendSong(emotion);
 
-        Map<String, String> body = Map.of("inputs", content);
-        HttpEntity<Map<String, String>> request = new HttpEntity<>(body, headers);
+        // 4. EmotionEntity 생성 및 저장
+        EmotionEntity entity = new EmotionEntity();
+        entity.setPost(post);
+        entity.setUser(post.getUser()); // 게시글 작성자 기준
+        entity.setRecommendedSong(song);
+        emotionRepository.save(entity);
 
-        ResponseEntity<List> response = restTemplate.exchange(
-                huggingfaceModelUrl,
-                HttpMethod.POST,
-                request,
-                List.class
-        );
-
-        // 응답 형태: [ [ {label: "...", score: ...}, {...} ] ]
-        List outerList = response.getBody();
-        if (outerList == null || outerList.isEmpty()) {
-            throw new RuntimeException("Hugging Face 응답이 비어있습니다.");
-        }
-
-        Object inner = outerList.get(0);
-        if (!(inner instanceof List)) {
-            throw new RuntimeException("응답 포맷이 예상과 다릅니다: " + inner.getClass());
-        }
-
-        List innerList = (List) inner;
-        if (innerList.isEmpty()) {
-            throw new RuntimeException("감정 결과가 없습니다.");
-        }
-
-        Map<String, Object> topEmotion = (Map<String, Object>) innerList.get(0);
-        return ((String) topEmotion.get("label")).trim();
+        // 5. 응답 반환
+        return ResponseEntity.ok(Map.of(
+                "emotion", emotion,
+                "recommendedSong", song
+        ));
     }
 
+    @GetMapping("/{postId}")
+    public ResponseEntity<Map<String, String>> getEmotionResult(@PathVariable Long postId) {
+        EmotionEntity emotion = emotionRepository.findByPost_PostId(postId)
+                .orElseThrow(() -> new RuntimeException("감정 분석 결과 없음"));
 
-    public String recommendSong(String emotion) {
-        List<String> songs = emotionToSongs.getOrDefault(emotion.toLowerCase(), List.of("No song available"));
-        return songs.get(new Random().nextInt(songs.size()));
+        return ResponseEntity.ok(Map.of(
+                "emotion", emotion.getRecommendedSong(),  // 실제 감정 분석 결과 저장하면 여기 넣기
+                "recommendedSong", emotion.getRecommendedSong()
+        ));
     }
 }
