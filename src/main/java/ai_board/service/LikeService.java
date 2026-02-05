@@ -10,7 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
-
+// 수정합니다. 
 @Service
 @RequiredArgsConstructor
 public class LikeService {
