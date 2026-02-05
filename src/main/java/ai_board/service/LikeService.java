@@ -1,5 +1,5 @@
 package ai_board.service;
-
+ㄴ네네넨넨넨넨ㄴ넨네
 import ai_board.domain.like.LikeEntity;
 import ai_board.domain.post.PostEntity;
 import ai_board.domain.user.UserEntity;
@@ -8,15 +8,16 @@ import ai_board.repository.PostRepository;
 import ai_board.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-
+// 안녕하시요!!! 
 import java.util.Optional;
-
+아아
 @Service
 @RequiredArgsConstructor
 public class LikeService {
     private final UserRepository userRepository;
     private final PostRepository postRepository;
     private final LikeRepository likeRepository;
+    private final int a = 0;
 
     // like 추가
     public boolean toggleLike(Long postId, Long userId) {
